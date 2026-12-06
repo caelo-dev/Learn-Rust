@@ -860,7 +860,7 @@ function parse2(src){const T=lex(src);let i=0;
   const block=()=>{need('{');const st=[];let tail=null;
     while(!is('}')){if(at().t==='eof')throw new RunErr('missing closing `}`','unsup');
       if(eat(';'))continue;
-      if(eat('let')){eat('mut');const n=at();if(n.t!=='id')throw new RunErr('this `let` pattern is not supported (line '+n.ln+')','unsup');i++;if(eat(':'))skipType();const e=eat('=')?expr():null;need(';');st.push({k:'let',n:n.v,e});continue}
+      if(eat('let')){eat('mut');const n=at();if(n.t!=='id')throw new RunErr('this `let` pattern is not supported (line '+n.ln+')','unsup');i++;let ty=null;if(eat(':')){const s2=i;skipType();ty=T.slice(s2,i).map(t=>t.v).join('')}const e=eat('=')?expr():null;need(';');st.push({k:'let',n:n.v,e,ty});continue}
       if(['fn','struct','enum','impl','use','const','static','trait','mod'].some(w=>is(w)))throw new RunErr('`'+at().v+'` inside a function is not supported by the built-in runner','unsup');
       const ln=at().ln,e=expr();
       if(at().t==='p'&&['=','+=','-=','*=','/='].includes(at().v)){if(!['var','fld','idx'].includes(e.k))throw new RunErr('this assignment is not supported (line '+ln+')','unsup');const op=T[i++].v,r=expr();need(';');st.push({k:'set',t:e,op,e:r});continue}
@@ -900,14 +900,14 @@ function parse2(src){const T=lex(src);let i=0;
     if(is('!')&&(is('(',1)||is('[',1))){i++;const close=is('(')?')':']';i++;const args=[];while(!eat(close)){args.push(expr());if(!is(close))need(',')}return{k:'mac',n,args}}
     if(is('{')&&/^[A-Z]/.test(n)&&at(1).t==='id'&&is(':',2)){i++;const fs=[];while(!eat('}')){const fname=at().v;i++;need(':');fs.push([fname,expr()]);if(!is('}'))need(',')}return{k:'slit',n,fs}}
     return{k:'var',n}};
-  function parseFn(){need('(');const ps=[];
+  function parseFn(){need('(');const ps=[],pts=[];
     while(!eat(')')){
-      if(is('&')&&(is('self',1)||(is('mut',1)&&is('self',2)))){i+=is('mut',1)?3:2;ps.push('self');eat(',');continue}
-      if(is('self')){i++;ps.push('self');eat(',');continue}
+      if(is('&')&&(is('self',1)||(is('mut',1)&&is('self',2)))){i+=is('mut',1)?3:2;ps.push('self');pts.push('');eat(',');continue}
+      if(is('self')){i++;ps.push('self');pts.push('');eat(',');continue}
       if(eat('mut'))continue;
-      ps.push(at().v);i++;need(':');skipType();if(!is(')'))need(',')}
-    if(eat('->'))skipType();
-    return{ps,body:block()}}
+      ps.push(at().v);i++;need(':');const s0=i;skipType();pts.push(T.slice(s0,i).map(t=>t.v).join(''));if(!is(')'))need(',')}
+    let ret=null;if(eat('->')){const s1=i;skipType();ret=T.slice(s1,i).map(t=>t.v).join('')}
+    return{ps,pts,ret,body:block()}}
   while(at().t!=='eof'){
     if(eat('#')){skipBal();continue}
     if(eat('pub'))continue;
@@ -1048,21 +1048,26 @@ function run2(src){const P=parse2(src),fns=P.fns,ENUMS=P.ENUMS,STRUCTS=P.STRUCTS
         if(ENUMS[E]&&ENUMS[E][V]>0)return{__e:E,v:V,d:args()};
         if(IMPL[E]&&IMPL[E][V])return callFn(IMPL[E][V],args());
         throw new RunErr('`'+n+'` is not supported by the built-in runner','unsup')}
-      if(fns[n])return callFn(fns[n],args());
+      if(fns[n]){const av=args();(fns[n].pts||[]).forEach((t,j)=>{if(!inRange(t,av[j]))throw overflowErr(t,e.args[j])});return callFn(fns[n],av)}
       const c=look(env,n).v.get(n);if(c&&c.clo)return applyClo(c,args());
       throw new RunErr('`'+n+'` is not supported by the built-in runner','unsup')}}
     throw new RunErr('this syntax is not supported by the built-in runner','unsup')};
   const combine=(op,cur,val)=>op==='='?val:op==='+='?cur+val:op==='-='?cur-val:op==='*='?cur*val:Math.trunc(cur/val);
   const runBlock=(b,env)=>{const sc=newEnv(env);
     for(const s of b.st){tick();
-      if(s.k==='let')sc.v.set(s.n,s.e?ev(s.e,sc):undefined);
+      if(s.k==='let'){const v=s.e?ev(s.e,sc):undefined;if(s.ty&&!inRange(s.ty,v))throw overflowErr(s.ty,s.e);sc.v.set(s.n,v)}
       else if(s.k==='set'){const t=s.t;
         if(t.k==='var'){const fr=look(sc,t.n);fr.v.set(t.n,combine(s.op,fr.v.get(t.n),ev(s.e,sc)))}
         else if(t.k==='fld'){const o=ev(t.r,sc);if(!o||o.__s===undefined)throw new RunErr('this field assignment is not supported by the built-in runner','unsup');o.f[t.f]=combine(s.op,o.f[t.f],ev(s.e,sc))}
         else{const a=ev(t.r,sc),ix=ev(t.i,sc);if(!Array.isArray(a))throw new RunErr('indexing is only supported on Vec and arrays here','unsup');if(!(ix>=0&&ix<a.length))throw new RunErr('index out of bounds: the len is '+a.length+' but the index is '+ix,'panic');a[ix]=combine(s.op,a[ix],ev(s.e,sc))}}
       else ev(s.e,sc)}
     return b.tail?ev(b.tail,sc):undefined};
-  const callFn=(f,args)=>{const sc=newEnv(GENV);f.ps.forEach((p,j)=>sc.v.set(p,args[j]));try{return runBlock(f.body,sc)}catch(x){if(x instanceof Ret)return x.v;throw x}};
+  const RANGE={i8:[-128,127],i16:[-32768,32767],i32:[-2147483648,2147483647],i64:[-9223372036854775808,9223372036854775807],isize:[-9223372036854775808,9223372036854775807],u8:[0,255],u16:[0,65535],u32:[0,4294967295],u64:[0,18446744073709551615],usize:[0,18446744073709551615]};
+  const inRange=(ty,v)=>{const r=RANGE[ty];return!r||typeof v!=='number'||!Number.isInteger(v)||(v>=r[0]&&v<=r[1])};
+  const opWord=e=>e&&e.k==='bin'?({'+':'add','-':'subtract','*':'multiply','/':'divide'}[e.op]||'compute'):'compute';
+  const overflowErr=(ty,e)=>e&&e.k==='lit'?new RunErr('literal out of range for `'+ty+'`','err'):new RunErr('attempt to '+opWord(e)+' with overflow','panic');
+  const callFn=(f,args)=>{const sc=newEnv(GENV);f.ps.forEach((p,j)=>sc.v.set(p,args[j]));let r;try{r=runBlock(f.body,sc)}catch(x){if(x instanceof Ret)r=x.v;else throw x}
+    if(f.ret&&!inRange(f.ret,r))throw overflowErr(f.ret,f.body.tail);return r};
   for(const k in P.CONSTS)GENV.v.set(k,ev(P.CONSTS[k],GENV));
   callFn(fns.main,[]);
   return RO.out}
