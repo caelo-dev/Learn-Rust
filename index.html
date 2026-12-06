@@ -171,6 +171,14 @@ h4.sub{font-size:13px;letter-spacing:1.2px;text-transform:uppercase;color:var(--
 .ai-ghost{background:transparent;color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:8px 12px;cursor:pointer;font:14px system-ui}
 @media(min-width:880px){.three{grid-template-columns:1fr 1fr 1fr}}
 @media(min-width:760px){.dgrid{grid-template-columns:1fr 1fr}}
+.ai-quick{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.ai-quick button{font-size:13px;text-align:left}
+.ai-cb{position:relative;align-self:stretch;max-width:100%}
+.ai-copy{position:absolute;top:6px;right:6px;font-size:12px;padding:3px 8px;background:var(--s2);border:1px solid var(--line);color:var(--mut);border-radius:6px;cursor:pointer}
+.ai-code{margin:0;padding:10px;background:#0b0d10;border:1px solid var(--line);border-radius:8px;font-size:12.5px;white-space:pre;overflow-x:auto}
+.ai-m code{background:#0b0d10;padding:1px 4px;border-radius:4px;font-size:.92em;font-family:ui-monospace,Menlo,Consolas,monospace}
+.ai-keyrow{display:flex;gap:8px}
+.ai-keyrow input{flex:1;min-width:0}
 </style>
 </head>
 <body>
@@ -781,27 +789,32 @@ function quizShow(k){const g=QG[k],box=$('#'+g.box);if(!box)return;
   box.innerHTML=`<p class="mut" style="margin:0">Round ${g.hi+1}/${g.order.length} · score ${g.hs}</p>${it.code?`<pre><code>${esc(it.code)}</code></pre>`:''}<p style="margin:0 0 4px">${it.q||g.q}</p>${it.o.map((o,j)=>`<button class="opt" data-k="${j}">${esc(o)}</button>`).join('')}<p id="${g.box}f" class="mut"></p>`;
   box.onclick=e=>{const b=e.target.closest('.opt');if(!b||b.disabled)return;const ok=+b.dataset.k===it.a;box.querySelectorAll('.opt').forEach(x=>x.disabled=true);b.classList.add(ok?'ok':'no');if(ok)g.hs++;$('#'+g.box+'f').textContent=(ok?'Correct. ':'Not quite. ')+it.why;setTimeout(()=>{g.hi++;quizShow(k)},2200)}}
 
-/* AI assistant: asks Claude, OpenAI or Gemini with the learner's own key and streams the answer word by word */
+/* Rustly: the AI assistant. Uses the learner's own key for Claude, OpenAI or Gemini and streams the answer word by word. */
+const RUSTLY_PROMPT='You are Rustly, the AI assistant built into Tempered: Learn Rust, a free browser-based course for learning the Rust programming language, made for the site owner and their friends. The site has these pages: Setup (installing Rust on Arch, Fedora, Ubuntu, Debian, Windows and macOS), Course (13 lessons in temper tracks Straw, Bronze, Purple and Blue, plus a Going Further track), lesson pages with a code editor, Analyzer (a free editor with the same checks), Games (Error Hunt, Forge Strike, Move or Borrow, Type Detective and Fill the Blank) and a Daily challenge. The editor shows suggestions at the cursor and underlines problems with rule-based messages. Run uses a built-in runner that supports a subset of Rust, not the real compiler. Check my code compares the program output with the reference output of the lesson. You cannot run code yourself. You only see what the site sends you: the learner code, the editor messages and the last output. Your job is to help the learner understand Rust concepts, explain errors in plain words, point to the line and idea that causes a problem, and give small hints before full answers. Keep answers short and friendly, and use short code snippets only when they help. If a problem comes from a limitation of the site rather than the learner code, say so. If asked about something outside Rust or this site, answer briefly and steer back to learning Rust.';
 const AIDEF={anthropic:{n:'Claude',m:'claude-sonnet-4-5'},openai:{n:'OpenAI',m:'gpt-4o-mini'},gemini:{n:'Gemini',m:'gemini-2.0-flash'}};
+const AIQUICK=['Give me a hint for this lesson','Explain the editor messages','Why does my output differ from the expected one?','Explain the error on the highlighted line'];
 function loadAI(){try{return Object.assign({p:'anthropic',k:{},m:{}},JSON.parse(localStorage.getItem('tempered-ai')||'{}'))}catch(e){return{p:'anthropic',k:{},m:{}}}}
-let AC=loadAI(),AMSG=[],ABUSY=false,AVIEW='chat';
+function loadChat(){try{return JSON.parse(sessionStorage.getItem('tempered-chat')||'[]')}catch(e){return[]}}
+let AC=loadAI(),AMSG=loadChat(),ABUSY=false,AVIEW='chat',ACTRL=null,ASTATUS='';
 function saveAI(){try{localStorage.setItem('tempered-ai',JSON.stringify(AC))}catch(e){}}
+function saveChat(){try{sessionStorage.setItem('tempered-chat',JSON.stringify(AMSG.slice(-40)))}catch(e){}}
 function plain(h){const d=document.createElement('div');d.innerHTML=h;return d.textContent.replace(/\s+/g,' ').trim()}
-function aiContext(){const lm=location.hash.match(/^#\/lesson\/(\d+)/),i=lm?+lm[1]:-1;
-  const parts=['You are Rustly, the AI assistant built into Tempered: Learn Rust, a free browser-based course for learning the Rust programming language, made for the site owner and their friends. The site has these pages: Setup (installing Rust on Arch, Fedora, Ubuntu, Debian, Windows and macOS), Course (13 lessons in temper tracks Straw, Bronze, Purple and Blue, plus a Going Further track), lesson pages with a code editor, Analyzer (a free editor with the same checks), Games (Error Hunt, Forge Strike, Move or Borrow, Type Detective and Fill the Blank) and a Daily challenge. The editor shows suggestions at the cursor and underlines problems with rule-based messages. Run uses a built-in runner that supports a subset of Rust, not the real compiler. Check my code compares the program output with the reference output of the lesson. You cannot run code yourself. You only see what the site sends you: the learner code, the editor messages and the last output. Your job is to help the learner understand Rust concepts, explain errors in plain words, point to the line and idea that causes a problem, and give small hints before full answers. Keep answers short and friendly, and use short code snippets only when they help. If a problem comes from a limitation of the site rather than the learner code, say so. If asked about something outside Rust or this site, answer briefly and steer back to learning Rust.'];
-  const pg=location.hash.split('/')[0].replace('#','')||'home';parts.push('The learner is currently on the '+pg+' page.');
+function aiContext(){const lm=location.hash.match(/^#\/lesson\/(\d+)/),i=lm?+lm[1]:-1,pg=location.hash.split('/')[0].replace('#','')||'home';
+  const parts=[RUSTLY_PROMPT,'The learner is currently on the '+pg+' page.'];
   if(L[i]&&$('#code')){const l=L[i],src=$('#code').value;parts.push('Current lesson: '+l.t+'. Lesson text: '+plain(l.b));parts.push('Learner code:\n'+src);
     const msgs=diags(src).map(d=>'line '+d.n+': '+(d.e?'error':'warning')+' '+d.msg);if(msgs.length)parts.push('Editor messages:\n'+msgs.join('\n'));
     const o=$('#out');if(o&&o.innerText.trim())parts.push('Last run output:\n'+o.innerText.trim())}
   return parts.join('\n\n')}
-async function askAI(sys,hist){const p=AC.p,key=AC.k[p],model=AC.m[p]||AIDEF[p].m;
+function friendly(s,body){if(s===401||s===403)return'The key was rejected. Check it in Settings.';if(s===429)return'Rate limit or quota reached. Check your provider billing, or wait a minute.';if(s===404)return'Model not found. Check the model name in Settings.';return'Error '+s+': '+body}
+async function askAI(cfg,sys,hist,signal,onText){const p=cfg.p,key=cfg.key,model=cfg.model;
   const h=hist.slice();while(h.length&&h[0].r!=='user')h.shift();
   let url,opt;
   if(p==='anthropic'){url='https://api.anthropic.com/v1/messages';opt={method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model,max_tokens:1024,stream:true,system:sys,messages:h.map(m=>({role:m.r,content:m.t}))})}}
   else if(p==='openai'){url='https://api.openai.com/v1/chat/completions';opt={method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+key},body:JSON.stringify({model,stream:true,messages:[{role:'system',content:sys},...h.map(m=>({role:m.r,content:m.t}))]})}}
   else{url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':streamGenerateContent?alt=sse&key='+encodeURIComponent(key);opt={method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:h.map(m=>({role:m.r==='assistant'?'model':'user',parts:[{text:m.t}]}))})}}
+  if(signal)opt.signal=signal;
   const res=await fetch(url,opt);
-  if(!res.ok)throw new Error(AIDEF[p].n+' answered with status '+res.status+': '+(await res.text()).slice(0,300));
+  if(!res.ok)throw new Error(friendly(res.status,(await res.text()).slice(0,200)));
   const rd=res.body.getReader(),dec=new TextDecoder();let buf='',full='';
   for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
     const lines=buf.split('\n');buf=lines.pop();
@@ -811,32 +824,61 @@ async function askAI(sys,hist){const p=AC.p,key=AC.k[p],model=AC.m[p]||AIDEF[p].
       if(p==='anthropic'){if(j.type==='content_block_delta'&&j.delta&&j.delta.text)t=j.delta.text}
       else if(p==='openai'){t=(j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content)||''}
       else{t=((j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[]).map(x=>x.text||'').join('')}
-      if(t){full+=t;const box=$('#aiMsgs');if(box.lastChild)box.lastChild.textContent=full;box.scrollTop=box.scrollHeight}}}
+      if(t){full+=t;if(onText)onText(full)}}}
   return full}
-function addMsg(r,t){const box=$('#aiMsgs'),d=document.createElement('div');d.className='ai-m '+r;d.textContent=t;if(box){box.appendChild(d);box.scrollTop=box.scrollHeight}return d}
-async function aiSend(){if(ABUSY)return;const ta=$('#aiIn'),text=ta.value.trim();if(!text)return;
+/* shows the answer as text, with code blocks (and a Copy button) and `inline code`. Built with DOM nodes, so answers can't inject HTML. */
+function renderText(el,text){el.textContent='';
+  text.split('```').forEach((seg,k)=>{
+    if(k%2){const nl=seg.indexOf('\n'),code=(nl>=0?seg.slice(nl+1):seg).replace(/\n$/,'');
+      const wrap=document.createElement('div');wrap.className='ai-cb';
+      const pre=document.createElement('pre');pre.className='ai-code';const c=document.createElement('code');c.textContent=code;pre.appendChild(c);
+      const b=document.createElement('button');b.className='ai-copy';b.textContent='Copy';
+      b.onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(code);b.textContent='Copied';setTimeout(()=>{b.textContent='Copy'},1200)};
+      wrap.appendChild(pre);wrap.appendChild(b);el.appendChild(wrap)}
+    else seg.split('`').forEach((t,j)=>{if(!t)return;if(j%2){const ic=document.createElement('code');ic.textContent=t;el.appendChild(ic)}else el.appendChild(document.createTextNode(t))})})}
+function addMsg(r,t){const box=$('#aiMsgs'),d=document.createElement('div');d.className='ai-m '+r;if(r==='a')renderText(d,t);else d.textContent=t;if(box){box.appendChild(d);box.scrollTop=box.scrollHeight}return d}
+function setBusy(b){const g=$('#aiGo');if(g)g.textContent=b?'Stop':'Send'}
+async function aiSend(text){if(ABUSY)return;const ta=$('#aiIn');const q=(text!==undefined?text:(ta?ta.value:'')).trim();if(!q)return;
   if(!AC.k[AC.p]){aiView('settings');return}
-  ta.value='';addMsg('u',text);AMSG.push({r:'user',t:text});const bub=addMsg('a','');ABUSY=true;
-  try{const full=await askAI(aiContext(),AMSG.slice(-12));const out=full||'(no answer)';bub.textContent=out;AMSG.push({r:'assistant',t:out})}
-  catch(e){bub.className='ai-m e';bub.textContent=e instanceof TypeError?'Could not reach '+AIDEF[AC.p].n+'. Check your key and internet connection. This only works on the Netlify copy, not the Claude artifact preview.':String(e.message||e);AMSG.pop()}
-  ABUSY=false}
+  if(ta)ta.value='';
+  addMsg('u',q);AMSG.push({r:'user',t:q});saveChat();
+  const bub=addMsg('a','');ABUSY=true;setBusy(true);ACTRL=new AbortController();
+  const cfg={p:AC.p,key:AC.k[AC.p],model:AC.m[AC.p]||AIDEF[AC.p].m};
+  let partial='';
+  try{const full=await askAI(cfg,aiContext(),AMSG.slice(-12),ACTRL.signal,t=>{partial=t;renderText(bub,t);const box=$('#aiMsgs');if(box)box.scrollTop=box.scrollHeight});
+    const out=full||'(no answer)';renderText(bub,out);AMSG.push({r:'assistant',t:out})}
+  catch(e){
+    if(e.name==='AbortError'&&partial){renderText(bub,partial+'\n\n(stopped)');AMSG.push({r:'assistant',t:partial})}
+    else if(e.name==='AbortError'){bub.remove();AMSG.pop()}
+    else{bub.className='ai-m e';bub.textContent=e instanceof TypeError?'Could not reach '+AIDEF[AC.p].n+'. Check your key and connection. The assistant only works on a normal web host such as Netlify or GitHub Pages, not in the Claude artifact preview.':String(e.message||e);AMSG.pop()}}
+  finally{ABUSY=false;ACTRL=null;setBusy(false);saveChat()}}
+async function aiTest(){const key=$('#aiKey').value.trim(),model=$('#aiMod').value.trim()||AIDEF[AC.p].m;
+  if(!key){ASTATUS='Paste a key first.'}else{ASTATUS='Testing...'}
+  const s=$('#aiStatus');if(s)s.textContent=ASTATUS;
+  if(key){try{const r=await askAI({p:AC.p,key,model},'Reply with one word.',[{r:'user',t:'Say OK.'}],null,null);ASTATUS='Key works. Reply: '+r.trim().slice(0,40)}
+    catch(e){ASTATUS=e instanceof TypeError?'Could not reach '+AIDEF[AC.p].n+'. Check your connection.':String(e.message||e)}
+    const s2=$('#aiStatus');if(s2)s2.textContent=ASTATUS}}
 function aiRender(){const P=$('#aiP');
-  if(AVIEW==='settings'){P.innerHTML=`<div class="ai-head"><b>Rustly settings</b><button class="ai-ghost" id="aiBack">Back</button><button class="ai-ghost" id="aiX">×</button></div><p class="mut" style="font-size:13px;margin:0 0 14px">Your key is stored only in this browser. Use a key with a spending limit. The provider bills you directly.</p><label class="ai-field">Provider<select id="aiProv">${Object.keys(AIDEF).map(k=>`<option value="${k}"${k===AC.p?' selected':''}>${AIDEF[k].n}</option>`).join('')}</select></label><label class="ai-field">API key<input id="aiKey" type="password" autocomplete="off" placeholder="Paste your key" value="${esc(AC.k[AC.p]||'')}"></label><label class="ai-field">Model<input id="aiMod" value="${esc(AC.m[AC.p]||AIDEF[AC.p].m)}"></label><div class="btns"><button class="btn-s" id="aiSave">Save</button><button class="ai-ghost" id="aiForget">Forget key</button></div>`;return}
-  P.innerHTML=`<div class="ai-head"><b>Rustly · ${AIDEF[AC.p].n}</b><button class="ai-ghost" id="aiSet">Settings</button><button class="ai-ghost" id="aiX">×</button></div><div class="ai-msgs" id="aiMsgs">${AC.k[AC.p]?'':'<div class="ai-m a">Add your API key in Settings first. You can choose Claude, OpenAI or Gemini.</div>'}</div><div class="ai-in"><textarea id="aiIn" placeholder="Ask about this lesson, your code or an error"></textarea><button class="btn-s" id="aiGo">Send</button></div>`;
+  if(AVIEW==='settings'){P.innerHTML=`<div class="ai-head"><b>Rustly settings</b><button class="ai-ghost" id="aiBack">Back</button><button class="ai-ghost" id="aiX">×</button></div><p class="mut" style="font-size:13px;margin:0 0 14px">Your key is stored only in this browser. Use a key with a spending limit. The provider bills you directly.</p><label class="ai-field">Provider<select id="aiProv">${Object.keys(AIDEF).map(k=>`<option value="${k}"${k===AC.p?' selected':''}>${AIDEF[k].n}</option>`).join('')}</select></label><label class="ai-field">API key<span class="ai-keyrow"><input id="aiKey" type="password" autocomplete="off" placeholder="Paste your key" value="${esc(AC.k[AC.p]||'')}"><button class="ai-ghost" id="aiShow">Show</button></span></label><label class="ai-field">Model<input id="aiMod" list="aiModels" value="${esc(AC.m[AC.p]||AIDEF[AC.p].m)}"><datalist id="aiModels">${Object.values(AIDEF).map(d=>`<option value="${d.m}">`).join('')}</datalist></label><div class="btns"><button class="btn-s" id="aiSave">Save</button><button class="ai-ghost" id="aiTest">Test key</button><button class="ai-ghost" id="aiForget">Forget key</button></div><p id="aiStatus" class="mut" style="font-size:13px;margin-top:12px">${esc(ASTATUS)}</p>`;return}
+  P.innerHTML=`<div class="ai-head"><b>Rustly · ${AIDEF[AC.p].n}</b><button class="ai-ghost" id="aiClear">Clear</button><button class="ai-ghost" id="aiSet">Settings</button><button class="ai-ghost" id="aiX">×</button></div><div class="ai-msgs" id="aiMsgs">${AC.k[AC.p]?'':'<div class="ai-m a">Add your API key in Settings first. You can choose Claude, OpenAI or Gemini.</div>'}</div>${AMSG.length?'':`<div class="ai-quick">${AIQUICK.map(q=>`<button class="ai-ghost" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}<div class="ai-in"><textarea id="aiIn" placeholder="Ask about this lesson, your code or an error"></textarea><button class="btn-s" id="aiGo">${ABUSY?'Stop':'Send'}</button></div>`;
   AMSG.forEach(m=>addMsg(m.r==='user'?'u':'a',m.t))}
-function aiView(v){AVIEW=v;aiRender()}
+function aiView(v){AVIEW=v;ASTATUS='';aiRender()}
 function aiOpen(){AVIEW='chat';$('#aiP').classList.remove('hid');aiRender()}
 function aiInit(){const P=$('#aiP');
   $('#aiBtn').onclick=()=>aiOpen();
-  P.onclick=e=>{const b=e.target.closest('button');if(!b)return;const id=b.id;
+  P.onclick=e=>{const q=e.target.closest('[data-q]');if(q){aiSend(q.dataset.q);return}
+    const b=e.target.closest('button');if(!b)return;const id=b.id;
     if(id==='aiX')P.classList.add('hid');
     else if(id==='aiSet')aiView('settings');
     else if(id==='aiBack')aiView('chat');
-    else if(id==='aiGo')aiSend();
+    else if(id==='aiGo'){if(ABUSY){if(ACTRL)ACTRL.abort();return}aiSend()}
+    else if(id==='aiClear'){if(!ABUSY){AMSG=[];saveChat();aiRender()}}
+    else if(id==='aiShow'){const k=$('#aiKey');k.type=k.type==='password'?'text':'password';b.textContent=k.type==='password'?'Show':'Hide'}
     else if(id==='aiSave'){AC.k[AC.p]=$('#aiKey').value.trim();AC.m[AC.p]=$('#aiMod').value.trim()||AIDEF[AC.p].m;saveAI();aiView('chat')}
-    else if(id==='aiForget'){delete AC.k[AC.p];saveAI();aiRender()}};
-  P.onchange=e=>{if(e.target.id==='aiProv'){AC.p=e.target.value;saveAI();aiRender()}};
-  P.onkeydown=e=>{if(e.target.id==='aiIn'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiSend()}}}
+    else if(id==='aiTest')aiTest();
+    else if(id==='aiForget'){delete AC.k[AC.p];saveAI();ASTATUS='Key removed from this browser.';aiRender()}};
+  P.onchange=e=>{if(e.target.id==='aiProv'){AC.p=e.target.value;saveAI();ASTATUS='';aiRender()}};
+  P.onkeydown=e=>{if(e.target.id==='aiIn'&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!ABUSY)aiSend()}}}
 aiInit();
 
 /* runner v2: structs, enums, impl methods, indexing, if let, const and chars() */
