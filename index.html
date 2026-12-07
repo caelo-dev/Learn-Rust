@@ -835,7 +835,7 @@ function renderText(el,text){el.textContent='';
       const b=document.createElement('button');b.className='ai-copy';b.textContent='Copy';
       b.onclick=()=>{if(navigator.clipboard)navigator.clipboard.writeText(code);b.textContent='Copied';setTimeout(()=>{b.textContent='Copy'},1200)};
       wrap.appendChild(pre);wrap.appendChild(b);el.appendChild(wrap)}
-    else seg.split('`').forEach((t,j)=>{if(!t)return;if(j%2){const ic=document.createElement('code');ic.textContent=t;el.appendChild(ic)}else el.appendChild(document.createTextNode(t))})})}
+    else seg.split('`').forEach((t,j)=>{if(!t)return;if(j%2){const ic=document.createElement('code');ic.textContent=t;el.appendChild(ic)}else t.split('**').forEach((u,b)=>{if(!u)return;if(b%2){const st=document.createElement('strong');st.textContent=u;el.appendChild(st)}else el.appendChild(document.createTextNode(u))})})})}
 function addMsg(r,t){const box=$('#aiMsgs'),d=document.createElement('div');d.className='ai-m '+r;if(r==='a')renderText(d,t);else d.textContent=t;if(box){box.appendChild(d);box.scrollTop=box.scrollHeight}return d}
 function setBusy(b){const g=$('#aiGo');if(g)g.textContent=b?'Stop':'Send'}
 async function aiSend(text){if(ABUSY)return;const ta=$('#aiIn');const q=(text!==undefined?text:(ta?ta.value:'')).trim();if(!q)return;
