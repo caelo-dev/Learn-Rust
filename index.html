@@ -351,10 +351,10 @@ function lessonInit(i){const l=L[i];if(!l||!$('#code'))return;
   editorInit(v=>{S.code[i]=v;save()});
   $('#rst').onclick=()=>{$('#code').value=l.s;delete S.code[i];save();edUpdate()};
   $('#run').onclick=runUI;$('#expl').onclick=explainErr;
-  $('#chk').onclick=()=>{runUI();const src=$('#code').value;
+  $('#chk').onclick=async()=>{await runUI();const src=$('#code').value;
     const code=noComments(src);const res=l.k.map(([re,m,neg])=>({ok:re.test(code)!==!!neg,m}));
     const errs=diags(src).filter(x=>x.e);
-    const ref=runCode(l.r),mine=runCode(src);
+    const ref=await runCodeAsync(l.r),mine=await runCodeAsync(src);
     if(mine.err&&mine.err.kind!=='unsup')res.push({ok:false,m:'Your program stops here: '+mine.err.message});
     else if(mine.err)res.push({ok:true,m:'Output not checked: the built-in runner cannot run this part yet.'});
     else if(!ref.err&&mine.out!==ref.out)res.push({ok:false,m:'Output does not match. Expected '+JSON.stringify(ref.out)+' but your program printed '+JSON.stringify(mine.out)});
@@ -789,7 +789,7 @@ function run(src){const fns=parse(src);if(!fns.main)throw new RunErr('no `main` 
 function runCode(src){RO.out='';RO.steps=0;
   try{run2(src);return{out:RO.out}}
   catch(x){if(x instanceof RunErr)return{out:RO.out,err:x};return{out:RO.out,err:new RunErr('the built-in runner could not run this code','unsup')}}}
-function runUI(){const box=$('#out');if(!box)return;const errs=diags($('#code').value).filter(x=>x.e);
+function runUIOld(){const box=$('#out');if(!box)return;const errs=diags($('#code').value).filter(x=>x.e);
   if(errs.length){box.innerHTML=`<div class="ob-h">Output</div><div class="ob-u">Not run. The editor still underlines ${errs.length} error${errs.length>1?'s':''}, so fix ${errs.length>1?'them':'it'} first.</div>`;return}
   const r=runCode($('#code').value);
   let h=`<div class="ob-h">Output</div>`+(r.out?`<pre class="ob-o">${esc(r.out)}</pre>`:`<div class="mut">(nothing printed)</div>`);
@@ -1545,6 +1545,32 @@ use shapes::{area, Circle};
 - Online playground: https://play.rust-lang.org
 `.replace(/§§§/g,'```').replace(/§/g,'`');
 function cheatDownloadFull(){const url=URL.createObjectURL(new Blob([CHEAT_FULL],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download='rust-cheatsheet-full.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+
+/* real Rust Playground: Run and Check send the code to play.rust-lang.org (stable, debug build). Falls back to the built-in runner if the playground can't be reached. */
+async function playRun(code){try{const res=await fetch('https://play.rust-lang.org/execute',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({channel:'stable',mode:'debug',edition:'2021',crateType:'bin',tests:false,backtrace:false,code})});if(!res.ok)return null;const j=await res.json();return{ok:!!j.success,stdout:j.stdout||'',stderr:j.stderr||''}}catch(e){return null}}
+async function runCodeAsync(src){const pr=await playRun(src);
+  if(!pr)return runCode(src);
+  if(pr.ok)return{out:pr.stdout};
+  const kind=/panicked/.test(pr.stderr)?'panic':'err';
+  return{out:pr.stdout,err:new RunErr(pr.stderr.trim().slice(0,400),kind),real:true}}
+async function runUI(){const box=$('#out');if(!box)return;const src=$('#code').value;
+  const errs=diags(src).filter(x=>x.e);
+  if(errs.length){box.innerHTML=`<div class="ob-h">Output</div><div class="ob-u">Not run. The editor still underlines ${errs.length} error${errs.length>1?'s':''}, so fix ${errs.length>1?'them':'it'} first.</div>`;return}
+  box.innerHTML=`<div class="ob-h">Output</div><div class="mut">Running on the Rust Playground...</div>`;
+  const pr=await playRun(src);
+  if(pr){let h=`<div class="ob-h">Output · Rust Playground</div>`+(pr.stdout?`<pre class="ob-o">${esc(pr.stdout)}</pre>`:`<div class="mut">(nothing printed)</div>`);
+    if(pr.ok)h+=`<div class="ob-ok">Program finished normally.</div>`;
+    else if(/panicked/.test(pr.stderr))h+=`<div class="ob-e">${esc(pr.stderr.trim())}</div>`;
+    else h+=`<div class="ob-e">Would not compile:<pre class="ob-o">${esc(pr.stderr.trim())}</pre></div>`;
+    if(pr.ok&&pr.stderr.trim())h+=`<pre class="ob-o mut">${esc(pr.stderr.trim())}</pre>`;
+    box.innerHTML=h;return}
+  const r=runCode(src);
+  let h=`<div class="ob-h">Output · built-in runner</div><div class="ob-u">The Rust Playground could not be reached, so the built-in runner was used.</div>`+(r.out?`<pre class="ob-o">${esc(r.out)}</pre>`:`<div class="mut">(nothing printed)</div>`);
+  if(!r.err)h+=`<div class="ob-ok">Program finished normally.</div>`;
+  else if(r.err.kind==='panic')h+=`<div class="ob-e">thread 'main' panicked: ${esc(r.err.message)}</div>`;
+  else if(r.err.kind==='err')h+=`<div class="ob-e">Would not compile: ${esc(r.err.message)}</div>`;
+  else h+=`<div class="ob-u">The built-in runner can't run this part yet: ${esc(r.err.message)}.</div>`;
+  box.innerHTML=h}
 
 /* start */
 route();
