@@ -381,6 +381,17 @@ cargo run</code></pre>You should see "Hello, world!" printed.</li>
 <li>Add the editor helper. Run <pre><code>rustup component add rust-analyzer</code></pre>then install the rust-analyzer extension in VS Code, or the Rust plugin for your editor. You get hover types, completions and inline errors.</li>
 <li>No install yet? The official playground at <code>play.rust-lang.org</code> runs Rust in your browser.</li>
 </ol>
+<h2 class="ph2">Choose a code editor</h2>
+<p class="mut">You can write Rust in any text editor, but one with rust-analyzer shows suggestions and errors as you type. These are good options:</p>
+<ul class="steps">
+<li><b>VS Code</b>: the safest choice for beginners. It's free and has a large extension library. Install the rust-analyzer extension from the Extensions view (Ctrl+Shift+X).</li>
+<li><b>VSCodium</b>: the same editor without Microsoft's branding and telemetry. It uses a different extension store, so search for rust-analyzer there too.</li>
+<li><b>Zed</b>: a fast, lightweight editor with Rust support built in. A good choice if you want something quick to start with.</li>
+<li><b>Lapce</b>: a lightweight, open-source editor written in Rust. Check its documentation to connect rust-analyzer.</li>
+<li><b>Neovim</b>: for keyboard-focused users. Add rust-analyzer as a language server with a plugin manager.</li>
+<li><b>RustRover</b>: a full IDE from JetBrains, built for Rust. It's powerful but heavier, so check its license terms before you use it.</li>
+</ul>
+<p class="mut">Tip: open the whole project folder (the one with Cargo.toml), not a single file, so rust-analyzer can see the whole project. Download links: <a href="https://code.visualstudio.com" target="_blank" rel="noopener">VS Code</a>, <a href="https://vscodium.com" target="_blank" rel="noopener">VSCodium</a>, <a href="https://zed.dev" target="_blank" rel="noopener">Zed</a>, <a href="https://lapce.dev" target="_blank" rel="noopener">Lapce</a>, <a href="https://www.jetbrains.com/rust/" target="_blank" rel="noopener">RustRover</a>.</p>
 <h2 class="ph2">Done with setup?</h2>
 <button class="btn-s" id="sdone">${S.setup?'Setup marked complete ✓':"I'm set up, mark it done"}</button>
 <p class="mut" id="sinfo" style="margin-top:12px"></p>
@@ -1168,11 +1179,11 @@ const CHEAT=[
 ['Iterators','.sum()','add all items together'],
 ['Closures','let f = |x| x + 1;','an anonymous function you can store and call']
 ];
-function cheatPage(){return `<div class="page"><span class="eyebrow-s">Cheat sheet</span><h1 class="ph">Rust cheat sheet</h1><p class="lead2">Search syntax, types and methods, or download the whole sheet as a Markdown file to keep on your computer.</p><div class="card"><input id="chq" placeholder="Search, for example push, Option or for" style="width:100%;background:#0b0d10;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px;font:15px system-ui;margin-bottom:12px"><div id="chl"></div><div class="btns"><button class="btn-s" id="chd">Download as .md</button></div></div></div>`}
+function cheatPage(){return `<div class="page"><span class="eyebrow-s">Cheat sheet</span><h1 class="ph">Rust cheat sheet</h1><p class="lead2">Search syntax, types and methods, or download the whole sheet as a Markdown file to keep on your computer.</p><div class="card"><input id="chq" placeholder="Search, for example push, Option or for" style="width:100%;background:#0b0d10;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px;font:15px system-ui;margin-bottom:12px"><div id="chl"></div><p class="mut" style="font-size:14px;margin:0 0 8px">Want a more detailed, general-purpose cheat sheet? Download the full version below ↓</p><div class="btns"><button class="btn-s" id="chd">Download full cheat sheet (.md) ↓</button></div></div></div>`}
 function cheatRender(q){const f=CHEAT.filter(([s,c,d])=>(s+' '+c+' '+d).toLowerCase().includes(q.toLowerCase()));let sec='',h='';
   f.forEach(([s,c,d])=>{if(s!==sec){h+=`<h4 class="sub" style="margin:16px 0 6px">${esc(s)}</h4>`;sec=s}h+=`<div style="padding:8px 0;border-top:1px solid var(--line)"><code>${esc(c)}</code><div class="mut" style="font-size:14px;margin-top:4px">${esc(d)}</div></div>`});
   $('#chl').innerHTML=h||'<p class="mut">Nothing matches that search.</p>'}
-function cheatInit(){$('#chq').oninput=e=>cheatRender(e.target.value);$('#chd').onclick=cheatDownload;cheatRender('')}
+function cheatInit(){$('#chq').oninput=e=>cheatRender(e.target.value);$('#chd').onclick=cheatDownloadFull;cheatRender('')}
 function cheatDownload(){const lines=['# Rust cheat sheet','','Made with Tempered: Learn Rust.',''];let sec='';
   CHEAT.forEach(([s,c,d])=>{if(s!==sec){lines.push('## '+s,'');sec=s}lines.push('- `'+c+'`: '+d)});
   const url=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download='rust-cheatsheet.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -1181,6 +1192,349 @@ function practicePage(){return `<div class="page"><span class="eyebrow-s">Practi
 function explainErr(){const src=$('#code').value,errs=diags(src).filter(x=>x.e);
   const q=errs.length?'Explain this error in my code: '+errs[0].msg+' on line '+errs[0].n+'. Say what it means in plain words and how to fix it, without writing the whole solution.':'Look at my code and the last output. Explain what is going wrong, if anything.';
   aiOpen();aiSend(q)}
+
+/* full, general-purpose cheat sheet as a downloadable .md. Written with § for backticks and §§§ for code fences, converted below. */
+const CHEAT_FULL=`# Rust Cheat Sheet
+
+A general-purpose reference for learning and everyday Rust. Made with Tempered: Learn Rust. Examples assume stable Rust, edition 2021.
+
+## Contents
+
+1. Cargo and projects
+2. Variables and types
+3. Operators
+4. Functions
+5. Control flow
+6. Ownership and borrowing
+7. Structs, enums and impl
+8. Pattern matching
+9. Option and Result
+10. Strings
+11. Vectors and HashMap
+12. Iterators and closures
+13. Traits and generics
+14. Macros and formatting
+15. Modules
+16. Common compiler errors
+17. Useful links
+
+## 1. Cargo and projects
+
+§§§bash
+cargo new my_app        # create a new project
+cargo run               # build and run
+cargo build --release   # optimized build in target/release
+cargo check             # check for errors without building a binary
+cargo test              # run tests
+cargo fmt               # format the code
+cargo clippy            # extra lints (rustup component add clippy)
+rustup update           # update Rust
+§§§
+
+- Cargo.toml holds the project name, version and dependencies.
+- src/main.rs is the entry point for a program. src/lib.rs is for a library.
+
+## 2. Variables and types
+
+§§§rust
+let x = 5;              // immutable
+let mut y = 10;         // mutable
+y += 1;
+let z: f64 = 2.5;       // with a type annotation
+const MAX: u32 = 100;   // constant, type required, always uppercase
+let x = x + 1;          // shadowing: a new variable with the same name
+§§§
+
+| Type | Examples | Notes |
+|---|---|---|
+| i8, i16, i32, i64, i128, isize | -5, 42 | signed integers; i32 is the default |
+| u8, u16, u32, u64, u128, usize | 7 | unsigned; usize for lengths and indexes |
+| f32, f64 | 3.14 | floats; f64 is the default |
+| bool | true, false | |
+| char | 'A', 'é' | one Unicode character, single quotes |
+| &str | "hello" | borrowed string slice |
+| String | String::from("hi") | owned, growable text |
+| () | () | the unit type, returned when nothing is returned |
+
+Convert between numbers with \`as\`: §§§rust let f = 7 as f64; §§§ (truncates when going to an integer).
+
+## 3. Operators
+
+| Kind | Operators |
+|---|---|
+| Arithmetic | + - * / % |
+| Comparison | == != < > <= >= |
+| Logic | && \|\| ! |
+| Compound assignment | += -= *= /= %= |
+
+- Integer division rounds toward zero: 7 / 2 is 3.
+- Overflow panics in debug builds and wraps in release builds. Use checked_add, wrapping_add or saturating_add to choose the behavior.
+
+## 4. Functions
+
+§§§rust
+fn add(a: i32, b: i32) -> i32 {
+    a + b          // no semicolon: this value is returned
+}
+
+fn greet(name: &str) {   // no -> means it returns ()
+    println!("Hi {}", name);
+}
+
+fn early(n: i32) -> i32 {
+    if n < 0 {
+        return 0;   // leave early with return
+    }
+    n * 2
+}
+§§§
+
+- A line ending in a semicolon is a statement. A line without one is an expression, and its value is the result.
+
+## 5. Control flow
+
+§§§rust
+if x > 0 { "pos" } else { "neg" }     // if is an expression
+
+let v = loop {
+    count += 1;
+    if count == 10 { break count * 2; }  // loop can return a value
+};
+
+while n > 0 { n -= 1; }
+
+for i in 0..5 { }       // 0, 1, 2, 3, 4 (end excluded)
+for i in 0..=5 { }      // 0 to 5 (end included)
+for x in &list { }      // borrow each item
+
+'outer: for a in 0..3 {
+    for b in 0..3 {
+        if b == 1 { continue 'outer; }
+    }
+}
+
+if let Some(v) = maybe { println!("{}", v); }
+while let Some(top) = stack.pop() { println!("{}", top); }
+§§§
+
+## 6. Ownership and borrowing
+
+The three rules:
+
+1. Each value has exactly one owner.
+2. When the owner goes out of scope, the value is dropped.
+3. You can have either many shared references (&T) or one mutable reference (&mut T) at a time, not both.
+
+- Moving: \`let b = a;\` moves a String or Vec. a can no longer be used.
+- Cloning: \`let b = a.clone();\` makes an independent copy.
+- Copy types (integers, floats, bool, char, and shared references) are copied, not moved.
+- Borrowing: §§§rust fn len(s: &String) -> usize { s.len() } §§§ and §§§rust fn add(v: &mut Vec<i32>) { v.push(1); } §§§
+- Slices borrow part of a collection: §§§rust let part = &v[1..3]; let word = &s[0..2]; §§§
+
+## 7. Structs, enums and impl
+
+§§§rust
+#[derive(Debug, Clone, PartialEq)]
+struct Blade {
+    length_cm: f64,
+    name: String,
+}
+
+impl Blade {
+    fn new(name: &str) -> Blade {          // associated function, called Blade::new
+        Blade { length_cm: 30.0, name: name.to_string() }
+    }
+    fn length(&self) -> f64 {              // method: reads the value
+        self.length_cm
+    }
+    fn sharpen(&mut self) {                // method: changes the value
+        self.length_cm -= 0.5;
+    }
+}
+
+enum Temper {
+    Straw,
+    Bronze,
+    Custom(u32),                           // variants can hold data
+}
+§§§
+
+- derive(Debug) enables {:?} printing. derive(Clone) enables .clone(). derive(PartialEq) enables ==.
+
+## 8. Pattern matching
+
+§§§rust
+match n {
+    0 => "zero",
+    1..=9 => "small",
+    x if x < 0 => "negative",   // guard
+    _ => "big",                 // catch-all, required unless all cases are covered
+}
+
+match temper {
+    Temper::Straw => println!("straw"),
+    Temper::Custom(n) => println!("custom {}", n),
+    _ => {}
+}
+
+let Blade { length_cm, .. } = blade;   // destructuring
+§§§
+
+## 9. Option and Result
+
+| Type | Meaning | Common methods |
+|---|---|---|
+| Option<T> | Some(value) or None | unwrap, expect, unwrap_or, unwrap_or_else, map, and_then, is_some, is_none, ok_or |
+| Result<T, E> | Ok(value) or Err(error) | unwrap, expect, unwrap_or, map, map_err, is_ok, is_err, ok |
+
+- The ? operator returns the error early: §§§rust let n: i32 = text.trim().parse()?; §§§ (the function must return a Result or Option).
+- Avoid unwrap in real code. Prefer match, if let, unwrap_or or ?.
+- A main function can return a Result: §§§rust fn main() -> Result<(), Box<dyn std::error::Error>> { Ok(()) } §§§
+
+## 10. Strings
+
+| Method | What it does |
+|---|---|
+| String::from("a"), String::new() | create a String |
+| s.push('x'), s.push_str("yz") | add to the end |
+| s.len() | length in bytes |
+| s.is_empty() | true when length is 0 |
+| s.trim() | remove spaces at both ends |
+| s.to_uppercase(), s.to_lowercase() | change case |
+| s.contains("a"), s.starts_with("a"), s.ends_with("a") | search |
+| s.replace("a", "b") | replace text |
+| s.split_whitespace() | iterate over words |
+| s.chars() | iterate over characters |
+| s.parse::<i32>() | convert text to a number, returns a Result |
+| format!("{} {}", a, b) | build a String |
+
+## 11. Vectors and HashMap
+
+§§§rust
+let mut v = vec![1, 2, 3];      // or Vec::new()
+v.push(4);
+v.pop();                        // Option<i32>
+v.insert(0, 9);
+v.remove(0);
+let n = v.len();
+let first = v.first();          // Option<&i32>
+let third = v[2];               // panics if out of range
+let maybe = v.get(10);          // Option, safe
+v.sort();
+v.contains(&3);
+
+use std::collections::HashMap;
+let mut scores = HashMap::new();
+scores.insert("ferris", 10);
+*scores.entry("ferris").or_insert(0) += 5;
+let s = scores.get("ferris");   // Option<&i32>
+§§§
+
+## 12. Iterators and closures
+
+§§§rust
+let doubled: Vec<i32> = v.iter().map(|x| x * 2).collect();
+let evens: Vec<&i32> = v.iter().filter(|x| **x % 2 == 0).collect();
+let total: i32 = v.iter().sum();
+let count = v.iter().count();
+let big = v.iter().any(|&x| x > 10);
+let found = v.iter().find(|&&x| x == 3);
+let joined = v.iter().enumerate().map(|(i, x)| i as i32 * x).sum::<i32>();
+let sum = v.iter().fold(0, |acc, x| acc + x);
+§§§
+
+- iter() borrows items, iter_mut() borrows them mutably, into_iter() takes ownership.
+- Iterators are lazy. Nothing runs until a consumer like collect, sum or a for loop uses them.
+- Closures: §§§rust let add = |a, b| a + b; let factor = 3; let times = |x| x * factor; §§§
+- Use move before a closure to take ownership of the values it uses.
+
+## 13. Traits and generics
+
+§§§rust
+trait Speak {
+    fn speak(&self) -> String;
+    fn shout(&self) -> String {          // default method
+        self.speak().to_uppercase()
+    }
+}
+
+impl Speak for Blade {
+    fn speak(&self) -> String { format!("{} cm", self.length_cm) }
+}
+
+fn show<T: std::fmt::Display>(item: T) {  // generic with a trait bound
+    println!("{}", item);
+}
+
+fn show_all(items: &[Box<dyn Speak>]) {   // trait objects, dynamic dispatch
+    for i in items { println!("{}", i.speak()); }
+}
+§§§
+
+Common traits: Debug, Clone, Copy, PartialEq, Display, Default, From, Iterator.
+
+## 14. Macros and formatting
+
+| Macro | Purpose |
+|---|---|
+| println!, print! | print with or without a newline |
+| eprintln! | print to stderr |
+| format! | build a String |
+| vec! | create a Vec |
+| panic! | stop with a message |
+| assert!, assert_eq! | check a condition in tests or code |
+| dbg! | print a value with its line number |
+| todo!, unimplemented! | mark unfinished code |
+
+Format placeholders:
+
+| Placeholder | Result |
+|---|---|
+| {} | Display form |
+| {:?} | Debug form |
+| {:#?} | pretty Debug form |
+| {name} | a variable named name |
+| {:.2} | two decimal places |
+| {:>5} | right-aligned in 5 columns |
+| {:05} | zero-padded to 5 digits |
+
+## 15. Modules
+
+§§§rust
+mod shapes {
+    pub struct Circle { pub radius: f64 }
+    pub fn area(c: &Circle) -> f64 { 3.14 * c.radius * c.radius }
+}
+
+use shapes::{area, Circle};
+§§§
+
+- Items are private by default. Add pub to share them.
+- crate:: starts from the root, super:: goes up one level.
+- A file named src/shapes.rs can be a module with mod shapes;.
+
+## 16. Common compiler errors
+
+| Code | Message (short) | Usual fix |
+|---|---|---|
+| E0382 | borrow of moved value | clone the value, or borrow with & |
+| E0384 | cannot assign twice to immutable variable | add mut to the let |
+| E0502 | cannot borrow as mutable because it is also borrowed as immutable | end the shared borrow before the mutable one |
+| E0499 | cannot borrow as mutable more than once | keep one mutable borrow at a time |
+| E0308 | mismatched types | convert the value, or fix the type annotation |
+| E0425 | cannot find value in this scope | check spelling and declare it first |
+| E0599 | no method named ... found | check the type, or import a trait |
+| E0277 | trait bound not satisfied | derive or implement the trait |
+| E0106 | missing lifetime specifier | add a lifetime such as <'a> to references |
+
+## 17. Useful links
+
+- The Rust Programming Language (the book): https://doc.rust-lang.org/book/
+- Rust by Example: https://doc.rust-lang.org/rust-by-example/
+- Standard library docs: https://doc.rust-lang.org/std/
+- Online playground: https://play.rust-lang.org
+`.replace(/§§§/g,'```').replace(/§/g,'`');
+function cheatDownloadFull(){const url=URL.createObjectURL(new Blob([CHEAT_FULL],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download='rust-cheatsheet-full.md';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 
 /* start */
 route();
